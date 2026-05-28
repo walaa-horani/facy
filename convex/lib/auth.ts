@@ -11,8 +11,10 @@ export async function getCurrentUserOrThrow(ctx: QueryCtx | MutationCtx) {
   return user;
 }
 
-export function isPro(
-  identity: { publicMetadata?: Record<string, unknown> },
-): boolean {
-  return identity.publicMetadata?.plan === "pro";
+export function isPro(identity: { [key: string]: unknown }): boolean {
+  const metadata = identity["publicMetadata"];
+  if (typeof metadata === "object" && metadata !== null) {
+    return (metadata as Record<string, unknown>)["plan"] === "pro";
+  }
+  return false;
 }

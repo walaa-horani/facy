@@ -42,7 +42,7 @@ Reply helpfully and concisely (max 280 chars). Be conversational.`;
     const { text: rawText } = await generateText({
       model: openai("gpt-4o-mini"),
       prompt,
-      maxTokens: 150,
+      maxOutputTokens: 150,
     });
 
     const parsed = replySchema.safeParse({ text: rawText.trim() });

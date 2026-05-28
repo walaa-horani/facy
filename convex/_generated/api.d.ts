@@ -8,8 +8,16 @@
  * @module
  */
 
+import type * as aggregate from "../aggregate.js";
+import type * as ai from "../ai.js";
+import type * as aiActions from "../aiActions.js";
+import type * as aiHelpers from "../aiHelpers.js";
+import type * as bookmarks from "../bookmarks.js";
+import type * as comments from "../comments.js";
 import type * as http from "../http.js";
-import type * as myFunctions from "../myFunctions.js";
+import type * as lib_auth from "../lib/auth.js";
+import type * as likes from "../likes.js";
+import type * as posts from "../posts.js";
 import type * as users from "../users.js";
 
 import type {
@@ -19,8 +27,16 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  aggregate: typeof aggregate;
+  ai: typeof ai;
+  aiActions: typeof aiActions;
+  aiHelpers: typeof aiHelpers;
+  bookmarks: typeof bookmarks;
+  comments: typeof comments;
   http: typeof http;
-  myFunctions: typeof myFunctions;
+  "lib/auth": typeof lib_auth;
+  likes: typeof likes;
+  posts: typeof posts;
   users: typeof users;
 }>;
 
@@ -50,4 +66,8 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  postLikes: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"postLikes">;
+  commentLikes: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"commentLikes">;
+  postComments: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"postComments">;
+};

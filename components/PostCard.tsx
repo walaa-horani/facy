@@ -8,6 +8,14 @@ import { Heart, MessageCircle, Bookmark } from "lucide-react";
 import UserAvatar from "./UserAvatar";
 import { Id } from "@/convex/_generated/dataModel";
 
+function timeAgo(ts: number): string {
+  const diff = Date.now() - ts;
+  if (diff < 60_000) return `${Math.floor(diff / 1000)}s`;
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
+  return `${Math.floor(diff / 86_400_000)}d`;
+}
+
 interface PostCardProps {
   post: {
     _id: Id<"posts">;
@@ -38,14 +46,6 @@ export default function PostCard({ post, viewerBookmarked = false }: PostCardPro
   const authorName =
     [post.author?.firstName, post.author?.lastName].filter(Boolean).join(" ") ||
     "Anonymous";
-
-  const timeAgo = (ts: number) => {
-    const diff = Date.now() - ts;
-    if (diff < 60_000) return `${Math.floor(diff / 1000)}s`;
-    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
-    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
-    return `${Math.floor(diff / 86_400_000)}d`;
-  };
 
   const handleLike = async () => {
     setLiked((v) => !v);

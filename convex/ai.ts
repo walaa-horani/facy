@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { getCurrentUserOrThrow, isPro } from "./lib/auth";
+import { isPro } from "./lib/auth";
 
 export const seedFacyUser = internalMutation({
   args: {},

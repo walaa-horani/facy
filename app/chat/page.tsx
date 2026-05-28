@@ -1,19 +1,31 @@
 "use client";
 
-import { useChat } from "ai/react";
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
 import ProGate from "@/components/ProGate";
 import AppShell from "@/components/AppShell";
 import { Sparkles, Send } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function ChatUI() {
-  const { messages, input, handleInputChange, handleSubmit, isLoading } =
-    useChat({ api: "/api/chat" });
+  const [input, setInput] = useState("");
+  const { messages, sendMessage, status } = useChat({
+    transport: new DefaultChatTransport({ api: "/api/chat" }),
+  });
   const bottomRef = useRef<HTMLDivElement>(null);
+  const isLoading = status === "streaming" || status === "submitted";
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!input.trim() || isLoading) return;
+    const text = input.trim();
+    setInput("");
+    await sendMessage({ text });
+  };
 
   return (
     <AppShell>
@@ -57,7 +69,13 @@ function ChatUI() {
                     : "bg-[var(--bg-card)] text-[var(--text)] rounded-bl-sm"
                 }`}
               >
-                {m.content}
+                {m.parts
+                  .filter((p) => p.type === "text")
+                  .map((p, i) => (
+                    <span key={i}>
+                      {(p as { type: "text"; text: string }).text}
+                    </span>
+                  ))}
               </div>
             </div>
           ))}
@@ -80,12 +98,12 @@ function ChatUI() {
 
         {/* Input */}
         <form
-          onSubmit={handleSubmit}
+          onSubmit={(e) => void handleSubmit(e)}
           className="border-t border-[var(--border)] p-4 flex gap-3"
         >
           <input
             value={input}
-            onChange={handleInputChange}
+            onChange={(e) => setInput(e.target.value)}
             placeholder="Message facy AI…"
             className="flex-1 bg-[var(--bg-card)] border border-[var(--border)] rounded-full px-4 py-2.5 text-sm outline-none focus:border-purple-500 transition-colors"
           />

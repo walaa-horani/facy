@@ -80,7 +80,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <PenSquare size={20} />
           </button>
 
-          <UserButton afterSignOutUrl="/sign-in" />
+          <UserButton />
         </div>
       </aside>
 
