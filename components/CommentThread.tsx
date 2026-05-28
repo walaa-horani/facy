@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation } from "convex/react";
+import { useRef, useState } from "react";
+import { useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Heart } from "lucide-react";
+import { Heart, Sparkles } from "lucide-react";
 import { useUser } from "@clerk/nextjs";
 import UserAvatar from "./UserAvatar";
 import { Id } from "@/convex/_generated/dataModel";
@@ -28,6 +28,91 @@ interface CommentThreadProps {
   comments: Comment[];
 }
 
+function SuggestionPicker({
+  suggestions,
+  loading,
+  onPick,
+}: {
+  suggestions: string[];
+  loading: boolean;
+  onPick: (s: string) => void;
+}) {
+  if (!loading && suggestions.length === 0) return null;
+
+  return (
+    <div className="mt-2 rounded-xl border border-purple-500/30 bg-[var(--bg-card)] p-3 space-y-2">
+      <div className="flex items-center gap-1.5 text-xs text-purple-400 font-semibold">
+        <Sparkles size={12} />
+        facy suggestions
+      </div>
+      {loading ? (
+        <div className="flex gap-1.5">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-8 flex-1 rounded-full bg-[var(--border)] animate-pulse"
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {suggestions.map((s, i) => (
+            <button
+              key={i}
+              onClick={() => onPick(s)}
+              className="text-left text-sm px-3 py-2 rounded-xl border border-[var(--border)] hover:border-purple-500/60 hover:bg-purple-500/10 transition-colors"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function useCommentInput(postId: Id<"posts">) {
+  const [text, setText] = useState("");
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const fetchedRef = useRef(false);
+  const getSuggestions = useAction(api.ai.getSuggestions);
+
+  const handleChange = async (value: string) => {
+    setText(value);
+
+    if (value.includes("@facy") && !fetchedRef.current) {
+      fetchedRef.current = true;
+      setLoadingSuggestions(true);
+      setSuggestions([]);
+      const results = await getSuggestions({ postId });
+      setLoadingSuggestions(false);
+      setSuggestions(results);
+    }
+
+    if (!value.includes("@facy")) {
+      fetchedRef.current = false;
+      setSuggestions([]);
+      setLoadingSuggestions(false);
+    }
+  };
+
+  const pickSuggestion = (s: string) => {
+    setText(s);
+    setSuggestions([]);
+    fetchedRef.current = false;
+  };
+
+  const reset = () => {
+    setText("");
+    setSuggestions([]);
+    fetchedRef.current = false;
+    setLoadingSuggestions(false);
+  };
+
+  return { text, handleChange, suggestions, loadingSuggestions, pickSuggestion, reset };
+}
+
 function CommentItem({
   comment,
   replies,
@@ -41,12 +126,11 @@ function CommentItem({
 }) {
   const [liked, setLiked] = useState(comment.viewerLiked);
   const [likeCount, setLikeCount] = useState(comment.likeCount);
-  const [replyText, setReplyText] = useState("");
   const [showReply, setShowReply] = useState(false);
 
   const toggleLike = useMutation(api.likes.toggle);
   const createComment = useMutation(api.comments.create);
-  const triggerFacyReply = useMutation(api.ai.triggerFacyReply);
+  const input = useCommentInput(postId);
 
   const authorName =
     [comment.author?.firstName, comment.author?.lastName]
@@ -60,16 +144,13 @@ function CommentItem({
   };
 
   const handleReply = async () => {
-    if (!replyText.trim()) return;
+    if (!input.text.trim()) return;
     await createComment({
       postId,
-      text: replyText.trim(),
+      text: input.text.trim(),
       parentCommentId: comment._id,
     });
-    if (replyText.includes("@facy")) {
-      await triggerFacyReply({ postId });
-    }
-    setReplyText("");
+    input.reset();
     setShowReply(false);
   };
 
@@ -103,25 +184,31 @@ function CommentItem({
         </div>
 
         {showReply && (
-          <div className="mt-2 flex gap-2">
-            <input
-              value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
-              placeholder="Reply… (type @facy for AI)"
-              className="flex-1 bg-[var(--bg-card)] border border-[var(--border)] rounded-full px-4 py-1.5 text-sm outline-none focus:border-purple-500"
-              onKeyDown={(e) => e.key === "Enter" && void handleReply()}
+          <div className="mt-2">
+            <div className="flex gap-2">
+              <input
+                value={input.text}
+                onChange={(e) => void input.handleChange(e.target.value)}
+                placeholder="Reply… (type @facy for AI suggestions)"
+                className="flex-1 bg-[var(--bg-card)] border border-[var(--border)] rounded-full px-4 py-1.5 text-sm outline-none focus:border-purple-500"
+                onKeyDown={(e) => e.key === "Enter" && void handleReply()}
+              />
+              <button
+                onClick={() => void handleReply()}
+                disabled={!input.text.trim()}
+                className="gradient-bg text-white px-3 py-1.5 rounded-full text-sm font-bold disabled:opacity-50"
+              >
+                Reply
+              </button>
+            </div>
+            <SuggestionPicker
+              suggestions={input.suggestions}
+              loading={input.loadingSuggestions}
+              onPick={input.pickSuggestion}
             />
-            <button
-              onClick={() => void handleReply()}
-              disabled={!replyText.trim()}
-              className="gradient-bg text-white px-3 py-1.5 rounded-full text-sm font-bold disabled:opacity-50"
-            >
-              Reply
-            </button>
           </div>
         )}
 
-        {/* Nested replies */}
         {replies.length > 0 && (
           <div className="mt-2 ml-4 border-l border-[var(--border)] pl-4 space-y-2">
             {replies.map((reply) => (
@@ -144,42 +231,41 @@ function CommentItem({
 
 export default function CommentThread({ postId, comments }: CommentThreadProps) {
   const { isSignedIn } = useUser();
-  const [text, setText] = useState("");
   const createComment = useMutation(api.comments.create);
-  const triggerFacyReply = useMutation(api.ai.triggerFacyReply);
+  const input = useCommentInput(postId);
 
   const topLevel = comments.filter((c) => !c.parentCommentId);
 
   const handleSubmit = async () => {
-    if (!text.trim()) return;
-    await createComment({ postId, text: text.trim() });
-    if (text.includes("@facy")) {
-      await triggerFacyReply({ postId });
-    }
-    setText("");
+    if (!input.text.trim()) return;
+    await createComment({ postId, text: input.text.trim() });
+    input.reset();
   };
 
   return (
     <div>
       {isSignedIn && (
-        <div className="p-4 border-b border-[var(--border)] flex gap-3">
-          <div className="flex-1">
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Post your reply… (type @facy for AI)"
-              className="w-full bg-transparent outline-none text-[15px] placeholder-[var(--text-muted)]"
-              onKeyDown={(e) => e.key === "Enter" && void handleSubmit()}
-            />
-            <div className="flex justify-end mt-2">
-              <button
-                onClick={() => void handleSubmit()}
-                disabled={!text.trim()}
-                className="gradient-bg text-white px-4 py-1.5 rounded-full text-sm font-bold disabled:opacity-50"
-              >
-                Reply
-              </button>
-            </div>
+        <div className="p-4 border-b border-[var(--border)]">
+          <input
+            value={input.text}
+            onChange={(e) => void input.handleChange(e.target.value)}
+            placeholder="Post your reply… (type @facy for AI suggestions)"
+            className="w-full bg-transparent outline-none text-[15px] placeholder-[var(--text-muted)]"
+            onKeyDown={(e) => e.key === "Enter" && !input.suggestions.length && void handleSubmit()}
+          />
+          <SuggestionPicker
+            suggestions={input.suggestions}
+            loading={input.loadingSuggestions}
+            onPick={input.pickSuggestion}
+          />
+          <div className="flex justify-end mt-2">
+            <button
+              onClick={() => void handleSubmit()}
+              disabled={!input.text.trim()}
+              className="gradient-bg text-white px-4 py-1.5 rounded-full text-sm font-bold disabled:opacity-50"
+            >
+              Reply
+            </button>
           </div>
         </div>
       )}

@@ -8,6 +8,7 @@ export default defineSchema({
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
+    plan: v.optional(v.union(v.literal("free"), v.literal("pro"))),
   }).index("by_clerk_id", ["clerkId"]),
 
   posts: defineTable({

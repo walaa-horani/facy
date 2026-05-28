@@ -64,6 +64,36 @@ http.route({
       });
     }
 
+    if (
+      evt.type === "subscription.active" ||
+      evt.type === "subscription.created" ||
+      evt.type === "subscription.updated" ||
+      evt.type === "subscriptionItem.canceled" ||
+      evt.type === "subscription.pastDue"
+    ) {
+      const data = evt.data as {
+        status: string;
+        payer: { user_id: string };
+        items: Array<{ status: string; plan: { slug: string } }>;
+      };
+
+      const clerkId = data.payer?.user_id;
+      if (!clerkId) {
+        console.error(`[billing] ${evt.type} missing payer.user_id`);
+        return new Response("OK", { status: 200 });
+      }
+
+      // Find the active item's plan slug
+      const activeItem = data.items?.find((item) => item.status === "active");
+      const planSlug = activeItem?.plan?.slug ?? "free_user";
+      const isPro = planSlug === "pro" && data.status === "active";
+
+      await ctx.runMutation(internal.users.updatePlan, {
+        clerkId,
+        plan: isPro ? "pro" : "free",
+      });
+    }
+
     return new Response("OK", { status: 200 });
   }),
 });

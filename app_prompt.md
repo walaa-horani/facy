@@ -42,11 +42,13 @@ npm install @convex-dev/aggregate
 Upgrading to the **Pro Tier** unlocks advanced AI-driven features powered by the **Vercel AI SDK** and **Vercel AI Gateway** (leveraging its high-performance streaming, caching, and fallback management). 
 
 Implement the following two core AI layers:
-1. **1-on-1 Direct Chat:** A dedicated interface/screen where Pro members can interact with a streaming `facy` agent in real-time.
-2. **Automated Thread Mentions (`@facy`):**
-   * Inside any comment thread, any user can type `@facy` to trigger the assistant.
-   * Upon detecting the trigger, the system must read the entire context of the post and the surrounding comment thread.
-   * **Strict Access Control Rule:** The agent must evaluate the user's tier and stream an intelligent reply **ONLY** if the user who made the mention is a verified **Pro Member**. If a Free Tier user triggers the mention, the agent must gracefully ignore it and exit silently.
+1. **1-on-1 Direct Chat (Drawer):** Pro members access a persistent slide-in drawer (right-side overlay) to have a private, streaming conversation with the `facy` AI agent. The drawer is opened by clicking the ✨ Sparkles icon in the left sidebar — it slides over the page without navigating away. Free users clicking the icon are redirected to `/upgrade` instead. The drawer renders a full chat UI with message history, a typing indicator, and a streamed reply via `/api/chat`.
+2. **Automated Thread Mentions (`@facy`) — Inline Suggestion Picker:**
+   * Inside any comment thread, when a Pro user types `@facy` anywhere in the reply input, the system immediately detects the trigger (no submit required).
+   * Upon detection, it reads the entire context of the post and the surrounding comment thread, then generates **3 short AI-suggested reply options** in real time.
+   * These suggestions appear as selectable chips/cards **below the input field** — the user must pick one before submitting.
+   * Selecting a suggestion replaces the input text with the chosen reply (removing the `@facy` trigger). The user can then edit further and submit normally as their own comment.
+   * **Strict Access Control Rule:** Suggestions are only generated for verified **Pro Members**. If a Free Tier user types `@facy`, the mention is silently ignored — no suggestions appear and no AI reply is posted.
 
 ---
 

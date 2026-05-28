@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { commentLikesAggregate, postCommentsAggregate } from "./aggregate";
 
 export const fetchPostForContext = internalQuery({
   args: { postId: v.id("posts") },
@@ -30,20 +31,33 @@ export const fetchPostForContext = internalQuery({
 export const writeFacyComment = internalMutation({
   args: { postId: v.id("posts"), text: v.string() },
   handler: async (ctx, args) => {
-    const facyUser = await ctx.db
+    let facyUser = await ctx.db
       .query("users")
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", "system_facy"))
       .unique();
     if (!facyUser) {
-      console.error(
-        "System facy user not seeded. Run internal.ai.seedFacyUser.",
-      );
-      return;
+      const id = await ctx.db.insert("users", {
+        clerkId: "system_facy",
+        email: "facy@system.internal",
+        firstName: "facy",
+        lastName: "AI",
+      });
+      facyUser = (await ctx.db.get(id))!;
     }
-    await ctx.db.insert("comments", {
+    const commentId = await ctx.db.insert("comments", {
       postId: args.postId,
       authorId: facyUser._id,
       text: args.text,
+    });
+    await commentLikesAggregate.insertIfDoesNotExist(ctx, {
+      namespace: commentId,
+      key: null,
+      id: commentId,
+    });
+    await postCommentsAggregate.insertIfDoesNotExist(ctx, {
+      namespace: args.postId,
+      key: null,
+      id: commentId,
     });
   },
 });

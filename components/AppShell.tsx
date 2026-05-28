@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -11,7 +12,8 @@ import {
   Sparkles,
   PenSquare,
 } from "lucide-react";
-import { useUser, UserButton } from "@clerk/nextjs";
+import { useUser, useAuth, UserButton } from "@clerk/nextjs";
+import FacyChatDrawer from "./FacyChatDrawer";
 
 const navItems = [
   { href: "/", icon: Home, label: "Home" },
@@ -23,7 +25,9 @@ const navItems = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user } = useUser();
-  const isPro = user?.publicMetadata?.plan === "pro";
+  const { has } = useAuth();
+  const isPro = has?.({ plan: "pro" }) ?? false;
+  const [chatOpen, setChatOpen] = useState(false);
 
   return (
     <div className="flex min-h-screen max-w-[1280px] mx-auto">
@@ -59,19 +63,28 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <User size={24} />
         </Link>
 
-        {/* facy AI (Pro) */}
-        <Link
-          href={isPro ? "/chat" : "/upgrade"}
-          title={isPro ? "facy AI" : "Upgrade to Pro"}
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors hover:bg-[var(--bg-hover)] ${
-            isPro ? "text-purple-400" : "text-[var(--text-muted)]"
-          }`}
-        >
-          <Sparkles size={24} />
-        </Link>
+        {/* facy AI — opens drawer for Pro, redirects to upgrade for Free */}
+        {isPro ? (
+          <button
+            onClick={() => setChatOpen(true)}
+            title="facy AI"
+            className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors hover:bg-[var(--bg-hover)] ${
+              chatOpen ? "text-purple-400" : "text-[var(--text-muted)]"
+            }`}
+          >
+            <Sparkles size={24} />
+          </button>
+        ) : (
+          <Link
+            href="/upgrade"
+            title="Upgrade to Pro"
+            className="w-12 h-12 rounded-full flex items-center justify-center transition-colors hover:bg-[var(--bg-hover)] text-[var(--text-muted)]"
+          >
+            <Sparkles size={24} />
+          </Link>
+        )}
 
         <div className="mt-auto flex flex-col items-center gap-3">
-          {/* Post button */}
           <button
             onClick={() => document.getElementById("post-composer")?.focus()}
             className="w-12 h-12 rounded-full gradient-bg flex items-center justify-center text-white hover:opacity-90 transition-opacity"
@@ -98,6 +111,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </p>
         </div>
       </aside>
+
+      {/* facy AI Chat Drawer */}
+      {isPro && (
+        <FacyChatDrawer open={chatOpen} onClose={() => setChatOpen(false)} />
+      )}
     </div>
   );
 }

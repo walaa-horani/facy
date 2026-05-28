@@ -11,15 +11,14 @@ const uiMessageSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const { sessionClaims } = await auth();
+  const { sessionClaims, has } = await auth();
+  console.log(JSON.stringify(sessionClaims, null, 2))
 
   if (!sessionClaims) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const plan = (sessionClaims.metadata as Record<string, unknown> | undefined)
-    ?.plan;
-  if (plan !== "pro") {
+  if (!has({ feature: "facy_ai_chat" })) {
     return new Response("Pro subscription required", { status: 403 });
   }
 
@@ -31,10 +30,13 @@ export async function POST(req: Request) {
     return new Response("Invalid request body", { status: 400 });
   }
 
-  const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const openai = createOpenAI({
+    baseURL: "https://ai-gateway.vercel.sh/v1",
+    apiKey: process.env.VERCEL_AI_GATEWAY_TOKEN,
+  });
 
   const result = streamText({
-    model: openai("gpt-4o-mini"),
+    model: openai("openai/gpt-4o-mini"),
     system:
       "You are facy, an AI assistant on a social platform. Be helpful, concise, and conversational.",
     messages: await convertToModelMessages(parsed.data.messages as UIMessage[]),

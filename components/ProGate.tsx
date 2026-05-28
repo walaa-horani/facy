@@ -2,17 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useAuth } from "@clerk/nextjs";
 
 interface ProGateProps {
   children: React.ReactNode;
 }
 
 export default function ProGate({ children }: ProGateProps) {
-  const { user, isLoaded } = useUser();
+  const { isLoaded, has } = useAuth();
   const router = useRouter();
 
-  const isPro = isLoaded && user?.publicMetadata?.plan === "pro";
+  const isPro = isLoaded && has?.({ feature: "facy_ai_chat" });
 
   useEffect(() => {
     if (isLoaded && !isPro) {

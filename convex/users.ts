@@ -2,6 +2,23 @@ import { v } from "convex/values";
 import { internalMutation, query } from "./_generated/server";
 import { getCurrentUserOrThrow } from "./lib/auth";
 
+export const updatePlan = internalMutation({
+  args: {
+    clerkId: v.string(),
+    plan: v.union(v.literal("free"), v.literal("pro"), v.null()),
+  },
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
+      .unique();
+    if (!user) return;
+    await ctx.db.patch(user._id, {
+      plan: args.plan === null ? undefined : args.plan,
+    });
+  },
+});
+
 export const upsertFromClerk = internalMutation({
   args: {
     clerkId: v.string(),
