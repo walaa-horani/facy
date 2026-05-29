@@ -22,3 +22,17 @@ export const postCommentsAggregate = new DirectAggregate<{
   Id: string;
   Namespace: Id<"posts">;
 }>(components.postComments);
+
+// Counts followers per user (namespace=followingId, key=null, id=followDocId)
+export const followerCountAggregate = new DirectAggregate<{
+  Key: null;
+  Id: string;
+  Namespace: Id<"users">;
+}>(components.followerCount);
+
+// Counts following per user (namespace=followerId, key=null, id=followDocId)
+export const followingCountAggregate = new DirectAggregate<{
+  Key: null;
+  Id: string;
+  Namespace: Id<"users">;
+}>(components.followingCount);

@@ -1,18 +1,25 @@
 import { auth } from "@clerk/nextjs/server";
 import { createOpenAI } from "@ai-sdk/openai";
-import { convertToModelMessages, streamText, UIMessage } from "ai";
+import { convertToModelMessages, streamText } from "ai";
+import type { UIMessage } from "ai";
 import { z } from "zod";
 
-const uiMessageSchema = z.object({
-  id: z.string(),
-  role: z.enum(["user", "assistant", "system"]),
-  parts: z.array(z.unknown()),
-  metadata: z.unknown().optional(),
+function isUIMessage(val: unknown): val is UIMessage {
+  if (typeof val !== "object" || val === null) return false;
+  const msg = val as Record<string, unknown>;
+  return (
+    typeof msg.id === "string" &&
+    ["user", "assistant", "system"].includes(msg.role as string) &&
+    Array.isArray(msg.parts)
+  );
+}
+
+const requestSchema = z.object({
+  messages: z.array(z.custom<UIMessage>(isUIMessage)),
 });
 
 export async function POST(req: Request) {
   const { sessionClaims, has } = await auth();
-  console.log(JSON.stringify(sessionClaims, null, 2))
 
   if (!sessionClaims) {
     return new Response("Unauthorized", { status: 401 });
@@ -23,9 +30,7 @@ export async function POST(req: Request) {
   }
 
   const body: unknown = await req.json();
-  const parsed = z
-    .object({ messages: z.array(uiMessageSchema) })
-    .safeParse(body);
+  const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
     return new Response("Invalid request body", { status: 400 });
   }
@@ -39,7 +44,7 @@ export async function POST(req: Request) {
     model: openai("openai/gpt-4o-mini"),
     system:
       "You are facy, an AI assistant on a social platform. Be helpful, concise, and conversational.",
-    messages: await convertToModelMessages(parsed.data.messages as UIMessage[]),
+    messages: await convertToModelMessages(parsed.data.messages),
     maxOutputTokens: 500,
   });
 

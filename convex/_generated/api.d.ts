@@ -14,9 +14,11 @@ import type * as aiActions from "../aiActions.js";
 import type * as aiHelpers from "../aiHelpers.js";
 import type * as bookmarks from "../bookmarks.js";
 import type * as comments from "../comments.js";
+import type * as follows from "../follows.js";
 import type * as http from "../http.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as likes from "../likes.js";
+import type * as notifications from "../notifications.js";
 import type * as posts from "../posts.js";
 import type * as users from "../users.js";
 
@@ -33,9 +35,11 @@ declare const fullApi: ApiFromModules<{
   aiHelpers: typeof aiHelpers;
   bookmarks: typeof bookmarks;
   comments: typeof comments;
+  follows: typeof follows;
   http: typeof http;
   "lib/auth": typeof lib_auth;
   likes: typeof likes;
+  notifications: typeof notifications;
   posts: typeof posts;
   users: typeof users;
 }>;
@@ -70,4 +74,6 @@ export declare const components: {
   postLikes: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"postLikes">;
   commentLikes: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"commentLikes">;
   postComments: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"postComments">;
+  followerCount: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"followerCount">;
+  followingCount: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"followingCount">;
 };

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { paginationOptsValidator } from "convex/server";
-import { getCurrentUserOrThrow } from "./lib/auth";
+import { getCurrentUserOrThrow, toPublicUser } from "./lib/auth";
 import { postLikesAggregate, postCommentsAggregate } from "./aggregate";
 
 export const generateUploadUrl = mutation({
@@ -46,7 +46,7 @@ export const list = query({
 
     const postsWithMeta = await Promise.all(
       paginatedPosts.page.map(async (post) => {
-        const author = await ctx.db.get(post.authorId);
+        const author = toPublicUser(await ctx.db.get(post.authorId));
         const imageUrl = post.imageId
           ? await ctx.storage.getUrl(post.imageId)
           : null;
@@ -81,7 +81,7 @@ export const getById = query({
   handler: async (ctx, args) => {
     const post = await ctx.db.get(args.postId);
     if (!post) return null;
-    const author = await ctx.db.get(post.authorId);
+    const author = toPublicUser(await ctx.db.get(post.authorId));
     const imageUrl = post.imageId
       ? await ctx.storage.getUrl(post.imageId)
       : null;
@@ -125,13 +125,98 @@ export const remove = mutation({
   },
 });
 
+export const listFollowingFeed = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const viewer = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
+      .unique();
+    if (!viewer) return [];
+
+    const follows = await ctx.db
+      .query("follows")
+      .withIndex("by_follower", (q) => q.eq("followerId", viewer._id))
+      .take(100);
+
+    if (follows.length === 0) return [];
+
+    const perAuthorPosts = await Promise.all(
+      follows.map((f) =>
+        ctx.db
+          .query("posts")
+          .withIndex("by_author_id", (q) => q.eq("authorId", f.followingId))
+          .order("desc")
+          .take(5),
+      ),
+    );
+
+    const allPosts = perAuthorPosts.flat();
+    allPosts.sort((a, b) => b._creationTime - a._creationTime);
+    const page = allPosts.slice(0, 50);
+
+    return Promise.all(
+      page.map(async (post) => {
+        const author = toPublicUser(await ctx.db.get(post.authorId));
+        const imageUrl = post.imageId ? await ctx.storage.getUrl(post.imageId) : null;
+        const likeCount = await postLikesAggregate.count(ctx, { namespace: post._id });
+        const commentCount = await postCommentsAggregate.count(ctx, { namespace: post._id });
+        const existing = await ctx.db
+          .query("likes")
+          .withIndex("by_author_and_target", (q) =>
+            q.eq("authorId", viewer._id).eq("targetId", post._id),
+          )
+          .unique();
+        return {
+          ...post,
+          author,
+          imageUrl,
+          likeCount,
+          commentCount,
+          viewerLiked: existing !== null,
+        };
+      }),
+    );
+  },
+});
+
 export const getByUser = query({
   args: { userId: v.id("users"), paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
-    return await ctx.db
+    const identity = await ctx.auth.getUserIdentity();
+    const viewer = identity
+      ? await ctx.db
+          .query("users")
+          .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
+          .unique()
+      : null;
+
+    const page = await ctx.db
       .query("posts")
-      .filter((q) => q.eq(q.field("authorId"), args.userId))
+      .withIndex("by_author_id", (q) => q.eq("authorId", args.userId))
       .order("desc")
       .paginate(args.paginationOpts);
+
+    const enriched = await Promise.all(
+      page.page.map(async (post) => {
+        const author = toPublicUser(await ctx.db.get(post.authorId));
+        const imageUrl = post.imageId ? await ctx.storage.getUrl(post.imageId) : null;
+        const likeCount = await postLikesAggregate.count(ctx, { namespace: post._id });
+        const commentCount = await postCommentsAggregate.count(ctx, { namespace: post._id });
+        const viewerLiked = viewer
+          ? (await ctx.db
+              .query("likes")
+              .withIndex("by_author_and_target", (q) =>
+                q.eq("authorId", viewer._id).eq("targetId", post._id),
+              )
+              .unique()) !== null
+          : false;
+        return { ...post, author, imageUrl, likeCount, commentCount, viewerLiked };
+      }),
+    );
+
+    return { ...page, page: enriched };
   },
 });

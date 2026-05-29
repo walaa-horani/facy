@@ -1,6 +1,6 @@
 "use client";
 
-import { usePaginatedQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useEffect, useRef } from "react";
 import { Authenticated, Unauthenticated } from "convex/react";
@@ -9,7 +9,7 @@ import AppShell from "@/components/AppShell";
 import PostCard from "@/components/PostCard";
 import PostComposer from "@/components/PostComposer";
 
-function Feed() {
+function ForYouFeed() {
   const { results, status, loadMore } = usePaginatedQuery(
     api.posts.list,
     {},
@@ -32,23 +32,57 @@ function Feed() {
   }, [status, loadMore]);
 
   return (
-    <AppShell>
-      <div className="border-b border-[var(--border)] px-4 py-3">
-        <h1 className="font-bold text-xl">Home</h1>
+    <>
+      {results.map((post) => (
+        <PostCard key={post._id} post={post} />
+      ))}
+      {status === "LoadingMore" && (
+        <div className="p-8 flex justify-center">
+          <div className="w-6 h-6 rounded-full border-2 border-purple-400 border-t-transparent animate-spin" />
+        </div>
+      )}
+      <div ref={sentinelRef} className="h-4" />
+    </>
+  );
+}
+
+function FollowingFeed() {
+  const posts = useQuery(api.posts.listFollowingFeed);
+
+  if (posts === undefined) {
+    return (
+      <div className="p-8 flex justify-center">
+        <div className="w-6 h-6 rounded-full border-2 border-purple-400 border-t-transparent animate-spin" />
       </div>
+    );
+  }
+
+  if (posts.length === 0) {
+    return (
+      <div className="p-8 text-center text-[var(--text-muted)]">
+        <p className="font-semibold text-white mb-1">Nothing here yet</p>
+        <p className="text-sm">Follow some people to see their posts here.</p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {posts.map((post) => (
+        <PostCard key={post._id} post={post} />
+      ))}
+    </>
+  );
+}
+
+function Feed() {
+  return (
+    <AppShell>
       <Authenticated>
         <PostComposer />
       </Authenticated>
       <div>
-        {results.map((post) => (
-          <PostCard key={post._id} post={post} />
-        ))}
-        {status === "LoadingMore" && (
-          <div className="p-8 flex justify-center">
-            <div className="w-6 h-6 rounded-full border-2 border-purple-400 border-t-transparent animate-spin" />
-          </div>
-        )}
-        <div ref={sentinelRef} className="h-4" />
+        <ForYouFeed />
       </div>
     </AppShell>
   );

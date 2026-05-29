@@ -1,12 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Heart, MessageCircle, Bookmark } from "lucide-react";
+import { Heart, MessageCircle, Bookmark, Share2, MoreHorizontal } from "lucide-react";
 import UserAvatar from "./UserAvatar";
 import { Id } from "@/convex/_generated/dataModel";
+
+function renderText(text: string) {
+  return text.split(/(#\w+)/g).map((part, i) => {
+    if (part.startsWith("#")) {
+      return <span key={i} className="text-[#7c3aed]">{part}</span>;
+    }
+    return part;
+  });
+}
 
 function timeAgo(ts: number): string {
   const diff = Date.now() - ts;
@@ -39,8 +48,37 @@ export default function PostCard({ post, viewerBookmarked = false }: PostCardPro
   const [liked, setLiked] = useState(post.viewerLiked);
   const [likeCount, setLikeCount] = useState(post.likeCount);
   const [bookmarked, setBookmarked] = useState(viewerBookmarked);
+  // Prevents server sync from overwriting in-flight optimistic state
+  const isPending = useRef(false);
 
-  const toggleLike = useMutation(api.likes.toggle);
+  // Sync authoritative server values once the mutation round-trip completes
+  // (also picks up like count changes from other users in real time)
+  useEffect(() => {
+    if (!isPending.current) {
+      setLiked(post.viewerLiked);
+      setLikeCount(post.likeCount);
+    }
+  }, [post.viewerLiked, post.likeCount]);
+
+  // withOptimisticUpdate keeps the Convex local store in sync so that
+  // posts.getById (used on the detail page) reflects the change instantly,
+  // and rolls back automatically if the mutation fails.
+  const toggleLike = useMutation(api.likes.toggle).withOptimisticUpdate(
+    (localStore, { targetId, targetType }) => {
+      if (targetType !== "post") return;
+      const postId = targetId as Id<"posts">;
+
+      const cached = localStore.getQuery(api.posts.getById, { postId });
+      if (cached != null) {
+        localStore.setQuery(api.posts.getById, { postId }, {
+          ...cached,
+          likeCount: cached.viewerLiked ? cached.likeCount - 1 : cached.likeCount + 1,
+          viewerLiked: !cached.viewerLiked,
+        });
+      }
+    },
+  );
+
   const toggleBookmark = useMutation(api.bookmarks.toggle);
 
   const authorName =
@@ -48,9 +86,20 @@ export default function PostCard({ post, viewerBookmarked = false }: PostCardPro
     "Anonymous";
 
   const handleLike = async () => {
+    if (isPending.current) return;
+    isPending.current = true;
+    const prevLiked = liked;
+    const prevCount = likeCount;
     setLiked((v) => !v);
     setLikeCount((v) => (liked ? v - 1 : v + 1));
-    await toggleLike({ targetId: post._id, targetType: "post" });
+    try {
+      await toggleLike({ targetId: post._id, targetType: "post" });
+    } catch {
+      setLiked(prevLiked);
+      setLikeCount(prevCount);
+    } finally {
+      isPending.current = false;
+    }
   };
 
   const handleBookmark = async () => {
@@ -59,28 +108,33 @@ export default function PostCard({ post, viewerBookmarked = false }: PostCardPro
   };
 
   return (
-    <article className="p-4 border-b border-[var(--border)] hover:bg-[var(--bg-hover)]/30 transition-colors flex gap-3">
+    <article className="py-6 px-2 sm:px-6 border-b border-white/10 hover:bg-[var(--bg-hover)]/30 transition-colors flex gap-4">
       <UserAvatar
         imageUrl={post.author?.imageUrl}
         firstName={post.author?.firstName}
         lastName={post.author?.lastName}
-        size={40}
+        size={48}
       />
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Link
-            href={`/profile/${post.author?.clerkId ?? ""}`}
-            className="font-bold hover:underline truncate"
-          >
-            {authorName}
-          </Link>
-          <span className="text-[var(--text-muted)] text-sm">
-            · {timeAgo(post._creationTime)}
-          </span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <Link
+              href={`/profile/${post.author?.clerkId ?? ""}`}
+              className="font-bold hover:underline truncate"
+            >
+              {authorName}
+            </Link>
+            <span className="text-[var(--text-muted)] text-sm flex-shrink-0">
+              · {timeAgo(post._creationTime)}
+            </span>
+          </div>
+          <button className="text-[var(--text-muted)] hover:text-white p-1 rounded-full hover:bg-white/5 transition-colors flex-shrink-0">
+            <MoreHorizontal size={16} />
+          </button>
         </div>
         <Link href={`/post/${post._id}`}>
           <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap break-words">
-            {post.text}
+            {renderText(post.text)}
           </p>
           {post.imageUrl && (
             <img
@@ -90,13 +144,13 @@ export default function PostCard({ post, viewerBookmarked = false }: PostCardPro
             />
           )}
         </Link>
-        <div className="flex items-center gap-6 mt-3 text-[var(--text-muted)]">
+        <div className="flex items-center justify-between w-full mt-5 pr-4 text-[var(--text-muted)]">
           <Link
             href={`/post/${post._id}`}
-            className="flex items-center gap-1.5 hover:text-purple-400 transition-colors text-sm"
+            className="flex items-center gap-2 hover:text-purple-400 transition-colors text-[15px]"
           >
-            <MessageCircle size={18} />
-            <span>{post.commentCount}</span>
+            <MessageCircle size={17} />
+            <span>Reply</span>
           </Link>
           <button
             onClick={() => void handleLike()}
@@ -104,7 +158,7 @@ export default function PostCard({ post, viewerBookmarked = false }: PostCardPro
               liked ? "text-pink-500" : ""
             }`}
           >
-            <Heart size={18} fill={liked ? "currentColor" : "none"} />
+            <Heart size={17} fill={liked ? "currentColor" : "none"} />
             <span>{likeCount}</span>
           </button>
           <button
@@ -113,7 +167,10 @@ export default function PostCard({ post, viewerBookmarked = false }: PostCardPro
               bookmarked ? "text-purple-400" : ""
             }`}
           >
-            <Bookmark size={18} fill={bookmarked ? "currentColor" : "none"} />
+            <Bookmark size={17} fill={bookmarked ? "currentColor" : "none"} />
+          </button>
+          <button className="flex items-center gap-2 hover:text-purple-400 transition-colors text-[15px]">
+            <Share2 size={18} />
           </button>
         </div>
       </div>

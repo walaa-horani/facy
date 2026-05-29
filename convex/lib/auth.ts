@@ -1,4 +1,20 @@
 import { MutationCtx, QueryCtx } from "../_generated/server";
+import { Doc } from "../_generated/dataModel";
+
+/**
+ * Fields of a user that are safe to expose to other clients. Deliberately omits
+ * `email` (PII) — only public profile data and the `clerkId` used for routing.
+ */
+export type PublicUser = Pick<
+  Doc<"users">,
+  "_id" | "_creationTime" | "clerkId" | "firstName" | "lastName" | "imageUrl"
+>;
+
+export function toPublicUser(user: Doc<"users"> | null): PublicUser | null {
+  if (!user) return null;
+  const { _id, _creationTime, clerkId, firstName, lastName, imageUrl } = user;
+  return { _id, _creationTime, clerkId, firstName, lastName, imageUrl };
+}
 
 export async function getCurrentUserOrThrow(ctx: QueryCtx | MutationCtx) {
   const identity = await ctx.auth.getUserIdentity();
@@ -18,25 +34,4 @@ export async function isProUser(ctx: QueryCtx | MutationCtx): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export function isPro(identity: { [key: string]: unknown }): boolean {
-  // Clerk Billing: active plans stored under "o.mef" (member entitlement features) or "o.sub"
-  const o = identity["o"];
-  if (typeof o === "object" && o !== null) {
-    const obj = o as Record<string, unknown>;
-    // Check plan key
-    const sub = obj["sub"];
-    if (typeof sub === "string" && sub === "pro") return true;
-    if (Array.isArray(sub) && sub.includes("pro")) return true;
-    // Check feature keys
-    const fms = obj["fms"];
-    if (Array.isArray(fms) && (fms.includes("facy_ai_chat") || fms.includes("facy_mentions"))) return true;
-  }
-  // Fallback: publicMetadata.plan for manual test overrides
-  const metadata = identity["publicMetadata"];
-  if (typeof metadata === "object" && metadata !== null) {
-    return (metadata as Record<string, unknown>)["plan"] === "pro";
-  }
-  return false;
 }

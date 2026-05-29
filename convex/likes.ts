@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { getCurrentUserOrThrow } from "./lib/auth";
 import { postLikesAggregate, commentLikesAggregate } from "./aggregate";
+import { insertNotification } from "./notifications";
 import { Id } from "./_generated/dataModel";
 
 export const toggle = mutation({
@@ -47,12 +48,33 @@ export const toggle = mutation({
           key: null,
           id: likeId,
         });
+        // Notify the post author
+        const post = await ctx.db.get(args.targetId as Id<"posts">);
+        if (post) {
+          await insertNotification(ctx, {
+            recipientId: post.authorId,
+            actorId: user._id,
+            type: "like_post",
+            postId: post._id,
+          });
+        }
       } else {
         await commentLikesAggregate.insertIfDoesNotExist(ctx, {
           namespace: args.targetId as Id<"comments">,
           key: null,
           id: likeId,
         });
+        // Notify the comment author
+        const comment = await ctx.db.get(args.targetId as Id<"comments">);
+        if (comment) {
+          await insertNotification(ctx, {
+            recipientId: comment.authorId,
+            actorId: user._id,
+            type: "like_comment",
+            postId: comment.postId,
+            commentId: comment._id,
+          });
+        }
       }
       return { liked: true };
     }

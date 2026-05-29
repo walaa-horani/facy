@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Heart, Sparkles } from "lucide-react";
@@ -127,8 +127,41 @@ function CommentItem({
   const [liked, setLiked] = useState(comment.viewerLiked);
   const [likeCount, setLikeCount] = useState(comment.likeCount);
   const [showReply, setShowReply] = useState(false);
+  const isPending = useRef(false);
 
-  const toggleLike = useMutation(api.likes.toggle);
+  // Sync from server once mutation settles (picks up other users' likes too)
+  useEffect(() => {
+    if (!isPending.current) {
+      setLiked(comment.viewerLiked);
+      setLikeCount(comment.likeCount);
+    }
+  }, [comment.viewerLiked, comment.likeCount]);
+
+  // withOptimisticUpdate keeps comments.listByPost in the Convex local store
+  // up-to-date instantly, with automatic rollback on failure.
+  const toggleLike = useMutation(api.likes.toggle).withOptimisticUpdate(
+    (localStore, { targetId, targetType }) => {
+      if (targetType !== "comment") return;
+      const commentId = targetId as Id<"comments">;
+
+      const cached = localStore.getQuery(api.comments.listByPost, { postId });
+      if (cached !== undefined) {
+        localStore.setQuery(
+          api.comments.listByPost,
+          { postId },
+          cached.map((c) => {
+            if (c._id !== commentId) return c;
+            return {
+              ...c,
+              likeCount: c.viewerLiked ? c.likeCount - 1 : c.likeCount + 1,
+              viewerLiked: !c.viewerLiked,
+            };
+          }),
+        );
+      }
+    },
+  );
+
   const createComment = useMutation(api.comments.create);
   const input = useCommentInput(postId);
 
@@ -138,9 +171,20 @@ function CommentItem({
       .join(" ") || "Anonymous";
 
   const handleLike = async () => {
+    if (isPending.current) return;
+    isPending.current = true;
+    const prevLiked = liked;
+    const prevCount = likeCount;
     setLiked((v) => !v);
     setLikeCount((v) => (liked ? v - 1 : v + 1));
-    await toggleLike({ targetId: comment._id, targetType: "comment" });
+    try {
+      await toggleLike({ targetId: comment._id, targetType: "comment" });
+    } catch {
+      setLiked(prevLiked);
+      setLikeCount(prevCount);
+    } finally {
+      isPending.current = false;
+    }
   };
 
   const handleReply = async () => {

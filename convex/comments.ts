@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { getCurrentUserOrThrow } from "./lib/auth";
+import { getCurrentUserOrThrow, toPublicUser } from "./lib/auth";
 import { postCommentsAggregate, commentLikesAggregate } from "./aggregate";
+import { insertNotification } from "./notifications";
 
 export const create = mutation({
   args: {
@@ -17,16 +18,38 @@ export const create = mutation({
       text: args.text,
       parentCommentId: args.parentCommentId,
     });
-    await commentLikesAggregate.insertIfDoesNotExist(ctx, {
-      namespace: commentId,
-      key: null,
-      id: commentId,
-    });
     await postCommentsAggregate.insertIfDoesNotExist(ctx, {
       namespace: args.postId,
       key: null,
       id: commentId,
     });
+
+    if (args.parentCommentId) {
+      // Reply to a comment — notify the parent comment's author
+      const parentComment = await ctx.db.get(args.parentCommentId);
+      if (parentComment) {
+        await insertNotification(ctx, {
+          recipientId: parentComment.authorId,
+          actorId: user._id,
+          type: "reply_to_comment",
+          postId: args.postId,
+          commentId,
+        });
+      }
+    } else {
+      // Top-level comment — notify the post author
+      const post = await ctx.db.get(args.postId);
+      if (post) {
+        await insertNotification(ctx, {
+          recipientId: post.authorId,
+          actorId: user._id,
+          type: "comment_on_post",
+          postId: args.postId,
+          commentId,
+        });
+      }
+    }
+
     return commentId;
   },
 });
@@ -51,7 +74,7 @@ export const listByPost = query({
 
     return Promise.all(
       comments.map(async (comment) => {
-        const author = await ctx.db.get(comment.authorId);
+        const author = toPublicUser(await ctx.db.get(comment.authorId));
         const likeCount = await commentLikesAggregate.count(ctx, {
           namespace: comment._id,
         });
